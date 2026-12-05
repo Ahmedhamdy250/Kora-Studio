@@ -194,7 +194,11 @@ h2{margin:0;font-size:18px}
     <label>اللوجو<input type="file" accept="image/*" data-img="logo"></label>
     <label>مقاس التصميم<select data-k="size"><option value="1350">بوست طولي 4:5</option><option value="1080">مربع 1:1</option><option value="1920">ستوري 9:16</option></select></label>
     <label style="display:flex;align-items:center;gap:10px;color:var(--ink)"><input type="checkbox" id="demoChk" style="width:24px;min-height:24px"> اعرض صور تجريبية في الأماكن اللي مرفعتلهاش صورة</label>
-    <label class="appOnly" hidden>مفتاح Claude API (عشان الكابشن والملء التلقائي)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-..."></label>
+    <label class="appOnly" hidden>مفتاح Claude API (عشان الكابشن والملء التلقائي وتعريب الأسماء)<input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-..."></label>
+    <label class="appOnly" hidden>مفتاح بيانات المباريات (API-Football)<input type="password" id="fKey" autocomplete="off"></label>
+    <div class="acts appOnly" hidden><button type="button" class="btn ghost" id="fTest">اختبار الاتصال</button></div>
+    <p class="note appOnly" hidden id="fRes"></p>
+    <label class="appOnly" hidden><span><input type="checkbox" id="arabChk" style="width:22px;min-height:22px;vertical-align:middle"> عرّب أسماء الفرق واللاعبين أوتوماتيك (محتاج مفتاح Claude)</span></label>
     <button class="btn ghost" id="reset">رجّع البيانات التجريبية</button>
   </div>
 </section>
@@ -1121,7 +1125,107 @@ function setupApp(){
   $$('.prev .acts').forEach(a=>a.insertAdjacentHTML('beforeend','<button class="btn ghost sh" type="button">مشاركة</button>'));
   document.addEventListener('click',e=>{if(e.target.closest('.sh')){const c=$('#c-'+tab);if(c)Android.shareImage(c.toDataURL('image/png'),`kora-${tab}-${Date.now()}.png`)}});
 }
-if(window.Android)setupApp();else hook();
+
+/* ---------- LIVE DATA (API-Football through the Android bridge) ---------- */
+function setupLive(){
+  const LV={key:'',date:0,filter:'top',cache:{},all:[],fx:null,det:null,side:'h',tr:{}};
+  try{LV.key=localStorage.getItem('kora_fkey')||'';LV.tr=JSON.parse(localStorage.getItem('kora_tr')||'{}')}catch(e){}
+  const ck=()=>{try{return localStorage.getItem('kora_key')||''}catch(e){return ''}};
+  const HTP={},IMP={};
+  window.__httpDone=(id,code,body)=>{const p=HTP[id];if(!p)return;delete HTP[id];p(code,body)};
+  window.__imgDone=(id,data)=>{const p=IMP[id];if(!p)return;delete IMP[id];p(data)};
+  function api(path){const c=LV.cache[path];if(c&&Date.now()-c.t<60000)return Promise.resolve(c.v);
+    return new Promise((res,rej)=>{if(!LV.key)return rej('حط مفتاح بيانات المباريات في هوية صفحتي');const id='h'+Date.now()+Math.random();
+      HTP[id]=(code,body)=>{let j;try{j=JSON.parse(body)}catch(e){return rej(code>=400?('خطأ من مزوّد البيانات ('+code+')'):'رد غير مفهوم من مزوّد البيانات')}
+        const er=j&&j.errors&&(Array.isArray(j.errors)?j.errors[0]:Object.values(j.errors)[0]);if(code>=400||er)return rej(typeof er==='string'?er:('خطأ '+code));LV.cache[path]={t:Date.now(),v:j};res(j)};
+      Android.http(id,'https://v3.football.api-sports.io'+path,JSON.stringify({'x-apisports-key':LV.key}))})}
+  function loadImg(url){return new Promise(res=>{if(!url)return res(null);const id='i'+Date.now()+Math.random();IMP[id]=d=>{if(!d)return res(null);const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=d};Android.img(id,url)})}
+  const LG=[[2,'UEFA Champions League','World','دوري أبطال أوروبا'],[3,'UEFA Europa League','World','الدوري الأوروبي'],[39,'Premier League','England','الدوري الإنجليزي الممتاز'],[140,'La Liga','Spain','الدوري الإسباني'],[135,'Serie A','Italy','الدوري الإيطالي'],[78,'Bundesliga','Germany','الدوري الألماني'],[61,'Ligue 1','France','الدوري الفرنسي'],[307,'Pro League','Saudi-Arabia','الدوري السعودي للمحترفين'],[301,'Pro League','United-Arab-Emirates','الدوري الإماراتي للمحترفين'],
+   [233,'Premier League','Egypt','الدوري المصري الممتاز'],[200,'Botola Pro','Morocco','الدوري المغربي (البطولة الاحترافية)'],[202,'Ligue 1','Tunisia','الدوري التونسي'],[186,'Ligue 1','Algeria','الدوري الجزائري'],[253,'Major League Soccer','USA','الدوري الأمريكي (MLS)'],[203,'Süper Lig','Turkey','الدوري التركي الممتاز'],[12,'CAF Champions League','World','دوري أبطال أفريقيا'],[20,'CAF Confederation Cup','World','الكونفدرالية الأفريقية'],[17,'AFC Champions League','World','دوري أبطال آسيا للنخبة'],
+   [1,'World Cup','World','كأس العالم'],[5,'UEFA Nations League','World','دوري الأمم الأوروبية'],[15,'FIFA Club World Cup','World','كأس العالم للأندية'],[4,'Euro Championship','World','كأس الأمم الأوروبية'],[9,'Copa America','World','كوبا أمريكا'],[6,'Africa Cup of Nations','World','كأس الأمم الأفريقية'],[7,'Asian Cup','World','كأس آسيا'],[29,'World Cup - Qualification Africa','World','تصفيات كأس العالم - أفريقيا'],[30,'World Cup - Qualification Asia','World','تصفيات كأس العالم - آسيا'],
+   [36,'Africa Cup of Nations - Qualification','World','تصفيات كأس الأمم الأفريقية'],[35,'Asian Cup - Qualification','World','تصفيات كأس آسيا'],[19,'African Nations Championship','World','بطولة أمم أفريقيا للمحليين (الشان)'],[860,'Arab Cup','World','كأس العرب'],[13,'CONMEBOL Libertadores','World','كأس الليبرتادوريس'],[714,'Cup','Egypt','كأس مصر'],[539,'Super Cup','Egypt','كأس السوبر المصري'],[206,'Cup','Turkey','كأس تركيا'],[551,'Super Cup','Turkey','كأس السوبر التركي']];
+  const nrm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const lgOf=l=>{if(!l)return -1;let i=LG.findIndex(g=>g[0]===l.id);if(i<0)i=LG.findIndex(g=>nrm(g[1])===nrm(l.name)&&nrm(g[2])===nrm(l.country));return i};
+  const TOPL=LG.map(g=>g[0]);
+  const dstr=off=>{const d=new Date();d.setDate(d.getDate()+off);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const stOf=s=>['FT','AET','PEN','AWD','WO'].includes(s)?'ft':['1H','HT','2H','ET','BT','P','LIVE','INT','SUSP'].includes(s)?'live':'pre';
+  const mins=e=>`${e.time.elapsed}${e.time.extra?'+'+e.time.extra:''}`;
+  function lbl(f){const s=f.fixture.status,st=stOf(s.short);if(st==='ft')return s.short==='PEN'?'انتهت بالترجيح':'انتهت';if(st==='live')return s.short==='HT'?'استراحة':`مباشر ${s.elapsed||''}'`;
+    if(['PST','CANC','ABD'].includes(s.short))return s.short==='PST'?'اتأجلت':'اتلغت';const d=new Date(f.fixture.date);return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
+  const tn=n=>LV.tr[n]||n||'';
+  const lname=l=>{const i=lgOf(l);return i>=0?LG[i][3]:tn(l&&l.name)};
+  const roundAr=r=>String(r||'').replace(/Regular Season - (\d+)/,'الجولة $1').replace(/Round of 16/,'دور الـ16').replace(/Quarter-finals/,'ربع النهائي').replace(/Semi-finals/,'نصف النهائي').replace(/^Final$/,'النهائي');
+  const compName=()=>{const f=LV.fx;const r=roundAr(f.league.round);return lname(f.league)+(r?' - '+r:'')};
+  async function arabize(names){if(S.arab===false||!ck())return;names=[...new Set(names.filter(n=>n&&!LV.tr[n]))].slice(0,300);if(!names.length||!sample)return;
+    try{const j=await sample.json(`ترجم الأسماء دي (فرق كورة وبطولات ولاعبين ومدربين) للعربي زي ما الصحافة الرياضية المصرية بتكتبها. للاعبين اكتب الاسم المشهور بيه بس. أرجع JSON object المفتاح فيه الاسم الأصلي بالظبط والقيمة الاسم بالعربي.\n${JSON.stringify(names)}`);
+      if(j&&typeof j==='object'){Object.entries(j).forEach(([k,v])=>{if(typeof v==='string'&&v.trim())LV.tr[k]=v.trim()});try{localStorage.setItem('kora_tr',JSON.stringify(LV.tr))}catch(e){}}}catch(e){}}
+  const bar=()=>`<div class="acts" style="justify-content:space-between"><div class="chips">${[[-1,'أمس'],[0,'النهارده'],[1,'بكرة']].map(([o,n])=>`<button type="button" data-ld="${o}" aria-pressed="${LV.date===o}">${n}</button>`).join('')}</div><div class="chips"><button type="button" data-lr>تحديث</button></div></div>`;
+  const score=f=>stOf(f.fixture.status.short)==='pre'?'-':`${f.goals.home??0} - ${f.goals.away??0}`;
+  async function liveList(){const mv=$('#mview');mv.innerHTML=bar()+'<p class="note">بيحمّل الماتشات...</p>';
+    let j;try{j=await api(`/fixtures?date=${dstr(LV.date)}&timezone=Africa/Cairo`)}catch(e){mv.innerHTML=bar()+`<div class="alert"><span>${esc(String(e))}</span></div>`;return}
+    LV.all=j.response||[];let fx=LV.all.filter(f=>lgOf(f.league)>=0);
+    await arabize(fx.flatMap(f=>[f.teams.home.name,f.teams.away.name]));
+    const G={};fx.forEach(f=>{(G[f.league.id]=G[f.league.id]||{l:f.league,f:[]}).f.push(f)});
+    const order=Object.values(G).sort((a,b)=>lgOf(a.l)-lgOf(b.l));
+    mv.innerHTML=bar()+(order.length?order.map(g=>`<h2 style="margin-top:8px">${esc(lname(g.l))}</h2><div class="mgrid">${g.f.map(f=>{const st=stOf(f.fixture.status.short);
+      return `<button class="mc" data-lo="${f.fixture.id}"><span class="st ${st}">${esc(lbl(f))}</span><div class="sc"><span class="tn">${esc(tn(f.teams.home.name))}</span><span class="num">${score(f)}</span><span class="tn">${esc(tn(f.teams.away.name))}</span></div></button>`}).join('')}</div>`).join('')
+      :'<p class="note">مفيش ماتشات في البطولات المختارة في اليوم ده.</p>')}
+  const sideOf=id=>id===LV.fx.teams.home.id?'h':'a';
+  function plist(){const out=[];(LV.det.pl||[]).forEach(t=>(t.players||[]).forEach(p=>{const s=(p.statistics||[])[0]||{};const r=parseFloat(s.games&&s.games.rating);out.push({team:t.team,name:p.player.name,r:isNaN(r)?0:r,s})}));return out.sort((a,b)=>b.r-a.r)}
+  const isGoal=e=>e.type==='Goal'&&e.detail!=='Missed Penalty';
+  async function liveDetail(id){const f=LV.all.find(x=>x.fixture.id==id);if(!f)return;LV.fx=f;LV.side='h';$('#mview').innerHTML='<p class="note">بيحمّل تفاصيل الماتش...</p>';scrollTo(0,0);
+    const st=stOf(f.fixture.status.short),d={lu:[],ev:[],pl:[]};
+    try{const r=await Promise.all([api(`/fixtures/lineups?fixture=${id}`),st==='pre'?{response:[]}:api(`/fixtures/events?fixture=${id}`),st==='pre'?{response:[]}:api(`/fixtures/players?fixture=${id}`)]);d.lu=r[0].response||[];d.ev=r[1].response||[];d.pl=r[2].response||[]}catch(e){toast(String(e))}
+    LV.det=d;const names=[f.teams.home.name,f.teams.away.name];
+    d.lu.forEach(t=>{(t.startXI||[]).concat(t.substitutes||[]).forEach(p=>names.push(p.player&&p.player.name));if(t.coach)names.push(t.coach.name)});
+    d.ev.forEach(e=>names.push(e.player&&e.player.name,e.assist&&e.assist.name));plist().slice(0,10).forEach(p=>names.push(p.name));await arabize(names);renderDetail()}
+  function renderDetail(){const f=LV.fx,d=LV.det,st=stOf(f.fixture.status.short),H=tn(f.teams.home.name),A=tn(f.teams.away.name),P=plist();
+    const evs=d.ev.map((e,k)=>[e,k]).filter(([e])=>isGoal(e)||(e.type==='Card'&&/Red/.test(e.detail||'')));
+    $('#mview').innerHTML=`<div class="acts"><button class="btn ghost" data-lback style="flex:0 0 auto">رجوع للماتشات</button></div>
+    <div class="card"><span class="st ${st}">${esc(lbl(f))}</span><div class="sc big"><span class="tn">${esc(H)}</span><span class="num">${score(f)}</span><span class="tn">${esc(A)}</span></div><span class="note" style="text-align:center">${esc(compName())}</span></div>
+    <div class="card"><h2>صمّم بضغطة</h2>
+      ${d.lu.length?`<div class="seg"><button class="btn ${LV.side==='h'?'':'ghost'}" data-lside="h">تشكيلة ${esc(H)}</button><button class="btn ${LV.side==='a'?'':'ghost'}" data-lside="a">تشكيلة ${esc(A)}</button></div>`:'<p class="note">التشكيل لسه متعلنش، بيتعلن عادة قبل الماتش بساعة تقريبًا.</p>'}
+      <div class="acts"><button class="btn" data-lq="lineup" ${d.lu.length?'':'disabled'}>التشكيلة</button><button class="btn" data-lq="score" ${st==='pre'?'disabled':''}>${st==='live'?'النتيجة لحد دلوقتي':'النتيجة'}</button><button class="btn" data-lq="motm" ${P.length&&P[0].r?'':'disabled'}>${st==='ft'?'رجل المباراة':'الأعلى تقييماً'}</button><button class="btn ghost" data-lq="table">جدول الدوري</button></div></div>
+    ${evs.length?`<div class="card"><h2>أحداث الماتش</h2>${evs.map(([e,k])=>`<div class="ev"><span class="m">${mins(e)}'</span><span class="t">${e.type==='Goal'?(e.detail==='Own Goal'?'هدف عكسي':e.detail==='Penalty'?'هدف من ضربة جزاء':'هدف'):'طرد'} · ${esc(tn(e.player&&e.player.name))} (${esc(tn(e.team.name))})${e.assist&&e.assist.name?` <span class="note">صناعة ${esc(tn(e.assist.name))}</span>`:''}</span><button class="btn" data-lev="${k}">صمّم</button></div>`).join('')}</div>`:''}
+    ${P.length&&P[0].r?`<div class="card"><h2>تقييمات اللاعبين</h2>${P.slice(0,8).map((p,k)=>`<div class="rt ${k?'':'top'}"><span class="r">${p.r.toFixed(1)}</span><span>${esc(tn(p.name))} <span class="note">· ${esc(tn(p.team.name))}</span></span></div>`).join('')}</div>`:''}`}
+  async function setLogos(){const f=LV.fx;const [h,a]=await Promise.all([loadImg(f.teams.home.logo),loadImg(f.teams.away.logo)]);if(h)IMG.hLogo=h;else delete IMG.hLogo;if(a)IMG.aLogo=a;else delete IMG.aLogo}
+  const scorers=side=>LV.det.ev.filter(e=>isGoal(e)&&sideOf(e.team.id)===side).map(e=>`${tn(e.player&&e.player.name)} ${mins(e)}'${e.detail==='Penalty'?' (ج)':e.detail==='Own Goal'?' (عكسي)':''}`).join('\n');
+  const hx=c=>c&&/^[0-9a-f]{6}$/i.test(c)?'#'+c:null;
+  function liveLineup(){const d=LV.det,t=d.lu.find(x=>sideOf(x.team.id)===LV.side)||d.lu[0];if(!t)return;const f=LV.fx,oppName=sideOf(t.team.id)==='h'?f.teams.away.name:f.teams.home.name;
+    const xi=(t.startXI||[]).map(p=>p.player).sort((a,b)=>{const [ar,ac]=String(a.grid||'9:9').split(':').map(Number),[br,bc]=String(b.grid||'9:9').split(':').map(Number);return ar-br||ac-bc});
+    const c=t.team.colors||{},pc=c.player||{},gc=c.goalkeeper||{};
+    Object.assign(S,{team:tn(t.team.name),opp:tn(oppName),comp:compName(),formation:t.formation||'4-3-3',p:xi.map(p=>[String(p.number??''),tn(p.name)]),subs:(t.substitutes||[]).map(p=>tn(p.player&&p.player.name)).join('، '),coach:tn(t.coach&&t.coach.name)});
+    if(hx(pc.primary))S.kit=hx(pc.primary);if(hx(pc.number))S.kitN=hx(pc.number);if(hx(gc.primary))S.gk=hx(gc.primary)}
+  function liveScore(){const f=LV.fx,s=f.fixture.status.short,st=stOf(s);Object.assign(S,{sComp:compName(),status:s==='HT'?'نهاية الشوط الأول':st==='live'?'مباشر':s==='PEN'?'ركلات الترجيح':'نهاية المباراة',home:tn(f.teams.home.name),away:tn(f.teams.away.name),hs:String(f.goals.home??0),as:String(f.goals.away??0),hsc:scorers('h'),asc:scorers('a')})}
+  function liveMotm(){const p=plist()[0];if(!p)return;const s=p.s,f=LV.fx;
+    const rows=[['أهداف',s.goals&&s.goals.total],['صناعة أهداف',s.goals&&s.goals.assists],['تسديدات على المرمى',s.shots&&s.shots.on],['تمريرات صحيحة',s.passes&&s.passes.accuracy],['مراوغات ناجحة',s.dribbles&&s.dribbles.success],['افتكاك',s.tackles&&s.tackles.total],['تصديات',s.goals&&s.goals.saves]].filter(r=>r[1]!=null&&r[1]!==0&&r[1]!=='0').slice(0,5);
+    if(!rows.length)rows.push(['دقايق لعب',(s.games&&s.games.minutes)||'-']);
+    Object.assign(S,{mName:tn(p.name),mRate:p.r.toFixed(1),mMatch:`${tn(f.teams.home.name)} ${f.goals.home??0} - ${f.goals.away??0} ${tn(f.teams.away.name)}`,mStats:rows.map(r=>`${r[0]}: ${r[1]}`).join('\n')});delete IMG.motmImg}
+  function countAt(side,ev){const lim=ev.time.elapsed*100+(ev.time.extra||0);return LV.det.ev.filter(e=>isGoal(e)&&sideOf(e.team.id)===side&&(e.time.elapsed*100+(e.time.extra||0))<=lim).length}
+  function liveEvent(k){const e=LV.det.ev[k],f=LV.fx;if(!e)return;const sc=`${tn(f.teams.home.name)} ${countAt('h',e)} - ${countAt('a',e)} ${tn(f.teams.away.name)}`,m=mins(e),pl=tn(e.player&&e.player.name),tm=tn(e.team.name);
+    if(e.type==='Goal')Object.assign(S,{type:'جووول',headline:e.detail==='Own Goal'?`هدف عكسي في الدقيقة ${m}`:`${pl} يسجل لـ${tm} في الدقيقة ${m}${e.detail==='Penalty'?' من ضربة جزاء':''}`,sub:e.assist&&e.assist.name?`${sc} · بصناعة ${tn(e.assist.name)}`:sc,source:compName()});
+    else Object.assign(S,{type:'طرد',headline:`طرد ${pl} لاعب ${tm} في الدقيقة ${m}`,sub:sc,source:compName()});delete IMG.newsImg}
+  async function liveTable(){const f=LV.fx;let j;toast('بيحمّل الجدول...');try{j=await api(`/standings?league=${f.league.id}&season=${f.league.season}`)}catch(e){return toast(String(e))}
+    const st=j.response&&j.response[0]&&j.response[0].league&&j.response[0].league.standings;if(!st||!st.length)return toast('مفيش جدول للبطولة دي');
+    const grp=st.find(g=>g.some(r=>r.team.id===f.teams.home.id))||st[0];await arabize(grp.map(r=>r.team.name));
+    Object.assign(S,{tComp:lname(f.league)+(st.length>1&&grp[0]&&grp[0].group?' - '+grp[0].group:''),myTeam:tn(f.teams.home.name),tbl:grp.map(r=>[tn(r.team.name).replace(/[,،]/g,' '),r.all.played,r.all.win,r.all.draw,r.all.lose,r.all.goals.for,r.all.goals.against].join('، ')).join('\n')});
+    save();fillForm();renderSty();go('table');toast('الجدول جاهز')}
+  const done=q=>{save();fillForm();renderSty();go(q);toast('التصميم جاهز')};
+  $('#mview').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled||!LV.key)return;
+    if(b.dataset.ld!=null){LV.date=+b.dataset.ld;liveList()}else if(b.dataset.lf){LV.filter=b.dataset.lf;liveList()}else if(b.hasAttribute('data-lr')){LV.cache={};liveList()}
+    else if(b.dataset.lo){liveDetail(b.dataset.lo)}else if(b.hasAttribute('data-lback')){liveList()}else if(b.dataset.lside){LV.side=b.dataset.lside;renderDetail()}
+    else if(b.dataset.lev!=null){liveEvent(+b.dataset.lev);done('news')}
+    else if(b.dataset.lq){const q=b.dataset.lq;if(q==='table')return liveTable();b.disabled=true;await setLogos();if(q==='lineup')liveLineup();else if(q==='score')liveScore();else liveMotm();b.disabled=false;done(q)}});
+  const fk=$('#fKey'),fr=$('#fRes'),ar=$('#arabChk');fk.value=LV.key;ar.checked=S.arab!==false;
+  ar.addEventListener('change',()=>{S.arab=ar.checked;save()});
+  fk.addEventListener('change',()=>{LV.key=fk.value.trim();LV.cache={};try{localStorage.setItem('kora_fkey',LV.key)}catch(e){}toast('اتحفظ مفتاح البيانات');if(LV.key)liveList()});
+  $('#fTest').addEventListener('click',async()=>{LV.key=fk.value.trim();try{localStorage.setItem('kora_fkey',LV.key)}catch(e){}fr.textContent='بيجرّب...';delete LV.cache['/status'];
+    try{const j=await api('/status');const r=Array.isArray(j.response)?j.response[0]:j.response;const s=r&&r.subscription||{},q=r&&r.requests||{};fr.textContent=`شغّال ✓  الخطة: ${s.plan||'-'}${s.end?' (لحد '+String(s.end).slice(0,10)+')':''}  ·  طلبات النهارده: ${q.current??'-'} من ${q.limit_day??'-'}`}
+    catch(e){fr.textContent='مش شغّال: '+e}});
+  if(LV.key)liveList();else $('#mview').insertAdjacentHTML('afterbegin','<div class="alert"><span><b>الماتشات الحقيقية:</b> حط مفتاح بيانات المباريات في "هوية صفحتي" والماتشات هتظهر هنا لايف.</span></div>');
+}
+
+if(window.Android){setupApp();setupLive()}else hook();
 }
 </script>
 </body>

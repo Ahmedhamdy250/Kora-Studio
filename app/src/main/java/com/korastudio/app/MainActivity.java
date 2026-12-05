@@ -226,6 +226,53 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void http(final String id, final String url, final String headersJson) {
+            new Thread(() -> {
+                int code = 0;
+                String body;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(20000);
+                    c.setReadTimeout(60000);
+                    JSONObject h = new JSONObject(headersJson == null ? "{}" : headersJson);
+                    java.util.Iterator<String> it = h.keys();
+                    while (it.hasNext()) { String k = it.next(); c.setRequestProperty(k, h.getString(k)); }
+                    code = c.getResponseCode();
+                    body = readAll(code < 400 ? c.getInputStream() : c.getErrorStream());
+                } catch (Exception e) {
+                    body = String.valueOf(e.getMessage());
+                }
+                final String js = "window.__httpDone(" + JSONObject.quote(id) + "," + code + "," + JSONObject.quote(body) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void img(final String id, final String url) {
+            new Thread(() -> {
+                String out = "";
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    if (c.getResponseCode() < 400) {
+                        String type = c.getContentType();
+                        if (type == null || !type.startsWith("image/")) type = "image/png";
+                        InputStream is = c.getInputStream();
+                        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                        is.close();
+                        out = "data:" + type + ";base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+                    }
+                } catch (Exception ignored) { }
+                final String js = "window.__imgDone(" + JSONObject.quote(id) + "," + JSONObject.quote(out) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
+        @JavascriptInterface
         public void claude(final String id, final String key, final String body) {
             new Thread(() -> {
                 String res;
